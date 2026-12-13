@@ -1,3 +1,4 @@
+
 package com.serhat.bankingtransactionapi.entity;
 
 import jakarta.persistence.*;
@@ -23,6 +24,10 @@ public class Account {
 
     @Column(nullable = false, updatable = false)
     private LocalDateTime createdAt;
+
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "user_id", nullable = true)
+    private User user;
 
     public Account() {
     }
@@ -58,6 +63,10 @@ public class Account {
         return createdAt;
     }
 
+    public User getUser() {
+        return user;
+    }
+
     public void setAccountNumber(String accountNumber) {
         this.accountNumber = accountNumber;
     }
@@ -68,5 +77,9 @@ public class Account {
 
     public void setBalance(BigDecimal balance) {
         this.balance = balance;
+    }
+
+    public void setUser(User user) {
+        this.user = user;
     }
 }

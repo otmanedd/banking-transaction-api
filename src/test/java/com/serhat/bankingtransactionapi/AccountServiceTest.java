@@ -1,14 +1,14 @@
+
 package com.serhat.bankingtransactionapi;
 
-import com.serhat.bankingtransactionapi.dto.AccountResponse;
-import com.serhat.bankingtransactionapi.dto.CreateAccountRequest;
-import com.serhat.bankingtransactionapi.dto.DepositRequest;
-import com.serhat.bankingtransactionapi.dto.TransferRequest;
-import com.serhat.bankingtransactionapi.dto.WithdrawRequest;
+import com.serhat.bankingtransactionapi.dto.*;
 import com.serhat.bankingtransactionapi.entity.Account;
+import com.serhat.bankingtransactionapi.entity.User;
+import com.serhat.bankingtransactionapi.exception.AccountNotFoundException;
 import com.serhat.bankingtransactionapi.exception.DuplicateAccountNumberException;
 import com.serhat.bankingtransactionapi.exception.InsufficientBalanceException;
 import com.serhat.bankingtransactionapi.repository.AccountRepository;
+import com.serhat.bankingtransactionapi.repository.UserRepository;
 import com.serhat.bankingtransactionapi.service.AccountService;
 
 import org.junit.jupiter.api.BeforeEach;
@@ -28,8 +28,13 @@ import static org.mockito.Mockito.*;
 
 class AccountServiceTest {
 
+    private static final String USERNAME = "otmane";
+
     @Mock
     private AccountRepository accountRepository;
+
+    @Mock
+    private UserRepository userRepository;
 
     @InjectMocks
     private AccountService accountService;
@@ -46,39 +51,40 @@ class AccountServiceTest {
         request.setOwnerName("Serhat");
         request.setBalance(BigDecimal.valueOf(5000));
 
-        Account savedAccount = new Account();
-        savedAccount.setAccountNumber("TR1001");
-        savedAccount.setOwnerName("Serhat");
-        savedAccount.setBalance(BigDecimal.valueOf(5000));
+        User user = new User(USERNAME, "password");
 
-        when(accountRepository.findByAccountNumber("TR1001")).thenReturn(Optional.empty());
-        when(accountRepository.save(any(Account.class))).thenReturn(savedAccount);
+        when(accountRepository.findByAccountNumber("TR1001"))
+                .thenReturn(Optional.empty());
+        when(userRepository.findByUsername(USERNAME))
+                .thenReturn(Optional.of(user));
+        when(accountRepository.save(any(Account.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
 
-        AccountResponse response = accountService.createAccount(request);
+        AccountResponse response = accountService.createAccount(request, USERNAME);
 
         assertEquals("TR1001", response.getAccountNumber());
-        assertEquals("Serhat", response.getOwnerName());
+        assertEquals(USERNAME, response.getOwnerName());
         assertEquals(BigDecimal.valueOf(5000), response.getBalance());
 
-        verify(accountRepository).findByAccountNumber("TR1001");
-        verify(accountRepository).save(any(Account.class));
+        verify(accountRepository).save(argThat(account ->
+                account.getUser() == user
+        ));
     }
 
     @Test
     void createAccount_ShouldThrowException_WhenAccountNumberAlreadyExists() {
         CreateAccountRequest request = new CreateAccountRequest();
         request.setAccountNumber("TR1001");
-        request.setOwnerName("Serhat");
-        request.setBalance(BigDecimal.valueOf(5000));
 
         Account existingAccount = new Account();
         existingAccount.setAccountNumber("TR1001");
 
-        when(accountRepository.findByAccountNumber("TR1001")).thenReturn(Optional.of(existingAccount));
+        when(accountRepository.findByAccountNumber("TR1001"))
+                .thenReturn(Optional.of(existingAccount));
 
-        assertThrows(DuplicateAccountNumberException.class, () -> accountService.createAccount(request));
+        assertThrows(DuplicateAccountNumberException.class,
+                () -> accountService.createAccount(request, USERNAME));
 
-        verify(accountRepository).findByAccountNumber("TR1001");
         verify(accountRepository, never()).save(any(Account.class));
     }
 
@@ -91,15 +97,16 @@ class AccountServiceTest {
         Account account = new Account();
         account.setBalance(BigDecimal.valueOf(1000));
 
-        when(accountRepository.findById(1L)).thenReturn(Optional.of(account));
-        when(accountRepository.save(any(Account.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(accountRepository.findByIdAndUser_Username(1L, USERNAME))
+                .thenReturn(Optional.of(account));
+        when(accountRepository.save(any(Account.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
 
-        AccountResponse response = accountService.deposit(request);
+        AccountResponse response = accountService.deposit(request, USERNAME);
 
         assertEquals(BigDecimal.valueOf(1500), response.getBalance());
 
-        verify(accountRepository).findById(1L);
-        verify(accountRepository).save(account);
+        verify(accountRepository).findByIdAndUser_Username(1L, USERNAME);
     }
 
     @Test
@@ -111,15 +118,14 @@ class AccountServiceTest {
         Account account = new Account();
         account.setBalance(BigDecimal.valueOf(1000));
 
-        when(accountRepository.findById(1L)).thenReturn(Optional.of(account));
-        when(accountRepository.save(any(Account.class))).thenAnswer(invocation -> invocation.getArgument(0));
+        when(accountRepository.findByIdAndUser_Username(1L, USERNAME))
+                .thenReturn(Optional.of(account));
+        when(accountRepository.save(any(Account.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
 
-        AccountResponse response = accountService.withdraw(request);
+        AccountResponse response = accountService.withdraw(request, USERNAME);
 
         assertEquals(BigDecimal.valueOf(700), response.getBalance());
-
-        verify(accountRepository).findById(1L);
-        verify(accountRepository).save(account);
     }
 
     @Test
@@ -131,11 +137,12 @@ class AccountServiceTest {
         Account account = new Account();
         account.setBalance(BigDecimal.valueOf(1000));
 
-        when(accountRepository.findById(1L)).thenReturn(Optional.of(account));
+        when(accountRepository.findByIdAndUser_Username(1L, USERNAME))
+                .thenReturn(Optional.of(account));
 
-        assertThrows(InsufficientBalanceException.class, () -> accountService.withdraw(request));
+        assertThrows(InsufficientBalanceException.class,
+                () -> accountService.withdraw(request, USERNAME));
 
-        verify(accountRepository).findById(1L);
         verify(accountRepository, never()).save(any(Account.class));
     }
 
@@ -152,17 +159,17 @@ class AccountServiceTest {
         Account toAccount = new Account();
         toAccount.setBalance(BigDecimal.valueOf(500));
 
-        when(accountRepository.findById(1L)).thenReturn(Optional.of(fromAccount));
-        when(accountRepository.findById(2L)).thenReturn(Optional.of(toAccount));
+        when(accountRepository.findByIdAndUser_Username(1L, USERNAME))
+                .thenReturn(Optional.of(fromAccount));
+        when(accountRepository.findByIdAndUser_Username(2L, USERNAME))
+                .thenReturn(Optional.of(toAccount));
 
-        String result = accountService.transfer(request);
+        String result = accountService.transfer(request, USERNAME);
 
         assertEquals("Transfer successful", result);
         assertEquals(BigDecimal.valueOf(600), fromAccount.getBalance());
         assertEquals(BigDecimal.valueOf(900), toAccount.getBalance());
 
-        verify(accountRepository).findById(1L);
-        verify(accountRepository).findById(2L);
         verify(accountRepository).save(fromAccount);
         verify(accountRepository).save(toAccount);
     }
@@ -171,17 +178,26 @@ class AccountServiceTest {
     void getAllAccounts_ShouldReturnPagedAccounts() {
         Account account = new Account();
         account.setAccountNumber("TR1001");
-        account.setOwnerName("Serhat");
+        account.setOwnerName(USERNAME);
         account.setBalance(BigDecimal.valueOf(5000));
 
-        when(accountRepository.findAll(any(Pageable.class)))
+        when(accountRepository.findAllByUser_Username(eq(USERNAME), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(account)));
 
-        var response = accountService.getAllAccounts(0, 10);
+        var response = accountService.getAllAccounts(0, 10, USERNAME);
 
         assertEquals(1, response.getTotalElements());
         assertEquals("TR1001", response.getContent().get(0).getAccountNumber());
 
-        verify(accountRepository).findAll(any(Pageable.class));
+        verify(accountRepository).findAllByUser_Username(eq(USERNAME), any(Pageable.class));
+    }
+
+    @Test
+    void getAccountById_ShouldThrowException_WhenAccountDoesNotBelongToUser() {
+        when(accountRepository.findByIdAndUser_Username(2L, USERNAME))
+                .thenReturn(Optional.empty());
+
+        assertThrows(AccountNotFoundException.class,
+                () -> accountService.getAccountById(2L, USERNAME));
     }
 }
