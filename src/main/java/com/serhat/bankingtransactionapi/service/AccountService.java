@@ -1,3 +1,4 @@
+
 package com.serhat.bankingtransactionapi.service;
 
 import com.serhat.bankingtransactionapi.dto.AccountResponse;
@@ -6,10 +7,13 @@ import com.serhat.bankingtransactionapi.dto.DepositRequest;
 import com.serhat.bankingtransactionapi.dto.TransferRequest;
 import com.serhat.bankingtransactionapi.dto.WithdrawRequest;
 import com.serhat.bankingtransactionapi.entity.Account;
+import com.serhat.bankingtransactionapi.entity.User;
 import com.serhat.bankingtransactionapi.exception.AccountNotFoundException;
 import com.serhat.bankingtransactionapi.exception.DuplicateAccountNumberException;
 import com.serhat.bankingtransactionapi.exception.InsufficientBalanceException;
 import com.serhat.bankingtransactionapi.repository.AccountRepository;
+import com.serhat.bankingtransactionapi.repository.UserRepository;
+
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
@@ -26,140 +30,93 @@ public class AccountService {
     private static final Logger logger = LoggerFactory.getLogger(AccountService.class);
 
     private final AccountRepository accountRepository;
+    private final UserRepository userRepository;
 
-    public AccountService(AccountRepository accountRepository) {
+    public AccountService(AccountRepository accountRepository, UserRepository userRepository) {
         this.accountRepository = accountRepository;
+        this.userRepository = userRepository;
     }
 
-    public AccountResponse createAccount(CreateAccountRequest request) {
-        if (accountRepository.findByAccountNumber(request.getAccountNumber()).isPresent()) {
-            logger.warn("Account creation failed. Duplicate account number: {}", request.getAccountNumber());
+    public AccountResponse createAccount(CreateAccountRequest request, String username) {
 
+        if (accountRepository.findByAccountNumber(request.getAccountNumber()).isPresent()) {
             throw new DuplicateAccountNumberException(
                     "Account number already exists: " + request.getAccountNumber()
             );
         }
 
+        User user = userRepository.findByUsername(username)
+                .orElseThrow(() -> new IllegalStateException("Authenticated user not found"));
+
         Account account = new Account();
         account.setAccountNumber(request.getAccountNumber());
-        account.setOwnerName(request.getOwnerName());
+        account.setOwnerName(user.getUsername());
         account.setBalance(request.getBalance());
+        account.setUser(user);
 
         Account savedAccount = accountRepository.save(account);
 
-        logger.info("Account created successfully. Account id: {}, account number: {}",
-                savedAccount.getId(),
-                savedAccount.getAccountNumber()
-        );
+        logger.info("Account created for user: {}", username);
 
         return toResponse(savedAccount);
     }
 
-    public Page<AccountResponse> getAllAccounts(int page, int size) {
+    public Page<AccountResponse> getAllAccounts(int page, int size, String username) {
+
         Pageable pageable = PageRequest.of(page, size);
 
-        logger.info("Fetching accounts. Page: {}, size: {}", page, size);
-
-        return accountRepository.findAll(pageable)
+        return accountRepository.findAllByUser_Username(username, pageable)
                 .map(this::toResponse);
     }
 
-    public AccountResponse getAccountById(Long id) {
-        Account account = accountRepository.findById(id)
-                .orElseThrow(() -> {
-                    logger.warn("Account lookup failed. Account id not found: {}", id);
-                    return new AccountNotFoundException("Account not found with id: " + id);
-                });
+    public AccountResponse getAccountById(Long id, String username) {
 
-        logger.info("Account fetched successfully. Account id: {}", id);
+        Account account = findOwnedAccount(id, username);
 
         return toResponse(account);
     }
 
-    public AccountResponse deposit(DepositRequest request) {
-        Account account = accountRepository.findById(request.getAccountId())
-                .orElseThrow(() -> {
-                    logger.warn("Deposit failed. Account id not found: {}", request.getAccountId());
-                    return new AccountNotFoundException("Account not found with id: " + request.getAccountId());
-                });
+    @Transactional
+    public AccountResponse deposit(DepositRequest request, String username) {
 
-        if (request.getAmount().compareTo(BigDecimal.ZERO) <= 0) {
-            logger.warn("Deposit failed. Invalid amount: {}", request.getAmount());
-            throw new RuntimeException("Deposit amount must be greater than zero");
-        }
+        Account account = findOwnedAccount(request.getAccountId(), username);
+
+        validateAmount(request.getAmount(), "Deposit");
 
         account.setBalance(account.getBalance().add(request.getAmount()));
-        Account savedAccount = accountRepository.save(account);
 
-        logger.info("Deposit successful. Account id: {}, amount: {}, new balance: {}",
-                savedAccount.getId(),
-                request.getAmount(),
-                savedAccount.getBalance()
-        );
-
-        return toResponse(savedAccount);
+        return toResponse(accountRepository.save(account));
     }
 
-    public AccountResponse withdraw(WithdrawRequest request) {
-        Account account = accountRepository.findById(request.getAccountId())
-                .orElseThrow(() -> {
-                    logger.warn("Withdraw failed. Account id not found: {}", request.getAccountId());
-                    return new AccountNotFoundException("Account not found with id: " + request.getAccountId());
-                });
+    @Transactional
+    public AccountResponse withdraw(WithdrawRequest request, String username) {
 
-        if (request.getAmount().compareTo(BigDecimal.ZERO) <= 0) {
-            logger.warn("Withdraw failed. Invalid amount: {}", request.getAmount());
-            throw new RuntimeException("Withdraw amount must be greater than zero");
-        }
+        Account account = findOwnedAccount(request.getAccountId(), username);
+
+        validateAmount(request.getAmount(), "Withdraw");
 
         if (account.getBalance().compareTo(request.getAmount()) < 0) {
-            logger.warn("Withdraw failed. Insufficient balance. Account id: {}, balance: {}, requested amount: {}",
-                    account.getId(),
-                    account.getBalance(),
-                    request.getAmount()
-            );
-
             throw new InsufficientBalanceException("Insufficient balance");
         }
 
         account.setBalance(account.getBalance().subtract(request.getAmount()));
-        Account savedAccount = accountRepository.save(account);
 
-        logger.info("Withdraw successful. Account id: {}, amount: {}, new balance: {}",
-                savedAccount.getId(),
-                request.getAmount(),
-                savedAccount.getBalance()
-        );
-
-        return toResponse(savedAccount);
+        return toResponse(accountRepository.save(account));
     }
 
     @Transactional
-    public String transfer(TransferRequest request) {
-        Account fromAccount = accountRepository.findById(request.getFromAccountId())
-                .orElseThrow(() -> {
-                    logger.warn("Transfer failed. Sender account id not found: {}", request.getFromAccountId());
-                    return new AccountNotFoundException("Sender account not found with id: " + request.getFromAccountId());
-                });
+    public String transfer(TransferRequest request, String username) {
 
-        Account toAccount = accountRepository.findById(request.getToAccountId())
-                .orElseThrow(() -> {
-                    logger.warn("Transfer failed. Receiver account id not found: {}", request.getToAccountId());
-                    return new AccountNotFoundException("Receiver account not found with id: " + request.getToAccountId());
-                });
-
-        if (request.getAmount().compareTo(BigDecimal.ZERO) <= 0) {
-            logger.warn("Transfer failed. Invalid amount: {}", request.getAmount());
-            throw new RuntimeException("Transfer amount must be greater than zero");
+        if (request.getFromAccountId().equals(request.getToAccountId())) {
+            throw new IllegalArgumentException("Cannot transfer to the same account");
         }
 
-        if (fromAccount.getBalance().compareTo(request.getAmount()) < 0) {
-            logger.warn("Transfer failed. Insufficient balance. Sender account id: {}, balance: {}, requested amount: {}",
-                    fromAccount.getId(),
-                    fromAccount.getBalance(),
-                    request.getAmount()
-            );
+        Account fromAccount = findOwnedAccount(request.getFromAccountId(), username);
+        Account toAccount = findOwnedAccount(request.getToAccountId(), username);
 
+        validateAmount(request.getAmount(), "Transfer");
+
+        if (fromAccount.getBalance().compareTo(request.getAmount()) < 0) {
             throw new InsufficientBalanceException("Insufficient balance");
         }
 
@@ -169,16 +126,30 @@ public class AccountService {
         accountRepository.save(fromAccount);
         accountRepository.save(toAccount);
 
-        logger.info("Transfer successful. From account id: {}, to account id: {}, amount: {}",
-                fromAccount.getId(),
-                toAccount.getId(),
-                request.getAmount()
-        );
+        logger.info("Transfer successful for user: {}", username);
 
         return "Transfer successful";
     }
 
+    private Account findOwnedAccount(Long id, String username) {
+
+        return accountRepository.findByIdAndUser_Username(id, username)
+                .orElseThrow(() -> new AccountNotFoundException(
+                        "Account not found with id: " + id
+                ));
+    }
+
+    private void validateAmount(BigDecimal amount, String operation) {
+
+        if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException(
+                    operation + " amount must be greater than zero"
+            );
+        }
+    }
+
     private AccountResponse toResponse(Account account) {
+
         return new AccountResponse(
                 account.getId(),
                 account.getAccountNumber(),
