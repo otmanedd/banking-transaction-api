@@ -12,7 +12,7 @@
         <relativePath/>
     </parent>
 
-    <groupId>com.serhat</groupId>
+    <groupId>com.otman</groupId>
     <artifactId>banking-transaction-api</artifactId>
     <version>0.0.1-SNAPSHOT</version>
     <name>banking-transaction-api</name>
