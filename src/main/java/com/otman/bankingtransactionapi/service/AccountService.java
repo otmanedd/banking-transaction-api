@@ -1,17 +1,20 @@
-
 package com.otman.bankingtransactionapi.service;
 
 import com.otman.bankingtransactionapi.dto.AccountResponse;
 import com.otman.bankingtransactionapi.dto.CreateAccountRequest;
 import com.otman.bankingtransactionapi.dto.DepositRequest;
+import com.otman.bankingtransactionapi.dto.TransactionResponse;
 import com.otman.bankingtransactionapi.dto.TransferRequest;
 import com.otman.bankingtransactionapi.dto.WithdrawRequest;
 import com.otman.bankingtransactionapi.entity.Account;
+import com.otman.bankingtransactionapi.entity.BankTransaction;
 import com.otman.bankingtransactionapi.entity.User;
+import com.otman.bankingtransactionapi.enums.TransactionType;
 import com.otman.bankingtransactionapi.exception.AccountNotFoundException;
 import com.otman.bankingtransactionapi.exception.DuplicateAccountNumberException;
 import com.otman.bankingtransactionapi.exception.InsufficientBalanceException;
 import com.otman.bankingtransactionapi.repository.AccountRepository;
+import com.otman.bankingtransactionapi.repository.BankTransactionRepository;
 import com.otman.bankingtransactionapi.repository.UserRepository;
 
 import org.slf4j.Logger;
@@ -19,6 +22,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,13 +35,16 @@ public class AccountService {
 
     private final AccountRepository accountRepository;
     private final UserRepository userRepository;
+    private final BankTransactionRepository bankTransactionRepository;
 
     public AccountService(
             AccountRepository accountRepository,
-            UserRepository userRepository
+            UserRepository userRepository,
+            BankTransactionRepository bankTransactionRepository
     ) {
         this.accountRepository = accountRepository;
         this.userRepository = userRepository;
+        this.bankTransactionRepository = bankTransactionRepository;
     }
 
     // Create account for the authenticated user
@@ -93,7 +100,7 @@ public class AccountService {
         return toResponse(account);
     }
 
-    // Deposit money into an account owned by the authenticated user
+    // Deposit money and record the transaction
     @Transactional
     public AccountResponse deposit(DepositRequest request, String username) {
 
@@ -108,6 +115,15 @@ public class AccountService {
 
         Account savedAccount = accountRepository.save(account);
 
+        BankTransaction transaction = new BankTransaction(
+                TransactionType.DEPOSIT,
+                request.getAmount(),
+                null,
+                savedAccount
+        );
+
+        bankTransactionRepository.save(transaction);
+
         logger.info("Deposit successful. Account id: {}, amount: {}, new balance: {}",
                 savedAccount.getId(),
                 request.getAmount(),
@@ -117,7 +133,7 @@ public class AccountService {
         return toResponse(savedAccount);
     }
 
-    // Withdraw money from an account owned by the authenticated user
+    // Withdraw money and record the transaction
     @Transactional
     public AccountResponse withdraw(WithdrawRequest request, String username) {
 
@@ -142,6 +158,15 @@ public class AccountService {
 
         Account savedAccount = accountRepository.save(account);
 
+        BankTransaction transaction = new BankTransaction(
+                TransactionType.WITHDRAWAL,
+                request.getAmount(),
+                savedAccount,
+                null
+        );
+
+        bankTransactionRepository.save(transaction);
+
         logger.info("Withdraw successful. Account id: {}, amount: {}, new balance: {}",
                 savedAccount.getId(),
                 request.getAmount(),
@@ -151,7 +176,7 @@ public class AccountService {
         return toResponse(savedAccount);
     }
 
-    // Transfer money between accounts
+    // Transfer money and record the transaction
     @Transactional
     public String transfer(TransferRequest request, String username) {
 
@@ -162,7 +187,7 @@ public class AccountService {
             throw new IllegalArgumentException("Cannot transfer money to the same account");
         }
 
-        // Always lock accounts in ascending ID order to reduce deadlock risk
+        // Lock accounts in ascending ID order to reduce deadlock risk
         Account firstAccount;
         Account secondAccount;
 
@@ -174,7 +199,6 @@ public class AccountService {
             secondAccount = findOwnedAccountForUpdate(fromId, username);
         }
 
-        // Identify sender and receiver after acquiring both locks
         Account fromAccount = fromId.equals(firstAccount.getId())
                 ? firstAccount
                 : secondAccount;
@@ -204,6 +228,15 @@ public class AccountService {
         accountRepository.save(fromAccount);
         accountRepository.save(toAccount);
 
+        BankTransaction transaction = new BankTransaction(
+                TransactionType.TRANSFER,
+                request.getAmount(),
+                fromAccount,
+                toAccount
+        );
+
+        bankTransactionRepository.save(transaction);
+
         logger.info("Transfer successful. From account id: {}, to account id: {}, amount: {}, user: {}",
                 fromAccount.getId(),
                 toAccount.getId(),
@@ -212,6 +245,34 @@ public class AccountService {
         );
 
         return "Transfer successful";
+    }
+
+    // Get transaction history for an account owned by the authenticated user
+    @Transactional(readOnly = true)
+    public Page<TransactionResponse> getTransactions(
+            Long accountId,
+            int page,
+            int size,
+            String username
+    ) {
+
+        // Verify account ownership before retrieving transactions
+        findOwnedAccount(accountId, username);
+
+        Pageable pageable = PageRequest.of(
+                page,
+                size,
+                Sort.by(Sort.Direction.DESC, "createdAt")
+                        .and(Sort.by(Sort.Direction.DESC, "id"))
+        );
+
+        return bankTransactionRepository
+                .findBySourceAccount_IdOrTargetAccount_Id(
+                        accountId,
+                        accountId,
+                        pageable
+                )
+                .map(this::toTransactionResponse);
     }
 
     // Find an account only if it belongs to the authenticated user
@@ -248,6 +309,22 @@ public class AccountService {
                 account.getOwnerName(),
                 account.getBalance(),
                 account.getCreatedAt()
+        );
+    }
+
+    private TransactionResponse toTransactionResponse(BankTransaction transaction) {
+
+        return new TransactionResponse(
+                transaction.getId(),
+                transaction.getTransactionType(),
+                transaction.getAmount(),
+                transaction.getSourceAccount() != null
+                        ? transaction.getSourceAccount().getId()
+                        : null,
+                transaction.getTargetAccount() != null
+                        ? transaction.getTargetAccount().getId()
+                        : null,
+                transaction.getCreatedAt()
         );
     }
 }

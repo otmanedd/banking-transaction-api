@@ -2,6 +2,7 @@
 package com.otman.bankingtransactionapi.controller;
 
 import com.otman.bankingtransactionapi.dto.AccountResponse;
+import com.otman.bankingtransactionapi.dto.TransactionResponse;
 import com.otman.bankingtransactionapi.dto.CreateAccountRequest;
 import com.otman.bankingtransactionapi.dto.DepositRequest;
 import com.otman.bankingtransactionapi.dto.TransferRequest;
@@ -80,4 +81,16 @@ public class AccountController {
     ) {
         return accountService.transfer(request, principal.getName());
     }
+
+    @Operation(summary = "Get transaction history for an account")
+    @GetMapping("/{id}/transactions")
+    public Page<TransactionResponse> getTransactions(
+            @PathVariable Long id,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size,
+            Principal principal
+    ) {
+        return accountService.getTransactions(id, page, size, principal.getName());
+    }
+
 }

@@ -5,6 +5,8 @@ import com.otman.bankingtransactionapi.config.JwtAuthenticationFilter;
 import com.otman.bankingtransactionapi.controller.AccountController;
 import com.otman.bankingtransactionapi.dto.AccountResponse;
 import com.otman.bankingtransactionapi.dto.CreateAccountRequest;
+import com.otman.bankingtransactionapi.dto.TransactionResponse;
+import com.otman.bankingtransactionapi.enums.TransactionType;
 import com.otman.bankingtransactionapi.service.AccountService;
 
 import org.junit.jupiter.api.Test;
@@ -269,5 +271,42 @@ class AccountControllerTest {
                 .andExpect(jsonPath("$.error").exists());
 
         verifyNoInteractions(accountService);
+    }
+
+    // ==========================================
+    // 9. GET TRANSACTION HISTORY
+    // ==========================================
+
+    @Test
+    void getTransactions_ShouldReturnTransactionHistory_WhenAccountExists()
+            throws Exception {
+
+        TransactionResponse response = new TransactionResponse(
+                1L,
+                TransactionType.DEPOSIT,
+                new BigDecimal("500.00"),
+                null,
+                1L,
+                LocalDateTime.of(2026, 12, 24, 12, 0)
+        );
+
+        when(accountService.getTransactions(1L, 0, 10, USERNAME))
+                .thenReturn(new PageImpl<>(List.of(response)));
+
+        mockMvc.perform(get("/accounts/1/transactions")
+                        .principal(PRINCIPAL)
+                        .param("page", "0")
+                        .param("size", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id").value(1))
+                .andExpect(jsonPath("$.content[0].transactionType")
+                        .value("DEPOSIT"))
+                .andExpect(jsonPath("$.content[0].amount").value(500.00))
+                .andExpect(jsonPath("$.content[0].sourceAccountId")
+                        .doesNotExist())
+                .andExpect(jsonPath("$.content[0].targetAccountId").value(1))
+                .andExpect(jsonPath("$.totalElements").value(1));
+
+        verify(accountService).getTransactions(1L, 0, 10, USERNAME);
     }
 }

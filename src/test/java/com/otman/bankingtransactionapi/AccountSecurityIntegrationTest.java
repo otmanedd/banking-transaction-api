@@ -4,6 +4,7 @@ package com.otman.bankingtransactionapi;
 import com.otman.bankingtransactionapi.entity.Account;
 import com.otman.bankingtransactionapi.entity.User;
 import com.otman.bankingtransactionapi.repository.AccountRepository;
+import com.otman.bankingtransactionapi.repository.BankTransactionRepository;
 import com.otman.bankingtransactionapi.repository.UserRepository;
 import com.otman.bankingtransactionapi.service.JwtService;
 
@@ -63,6 +64,9 @@ class AccountSecurityIntegrationTest {
     private AccountRepository accountRepository;
 
     @Autowired
+    private BankTransactionRepository bankTransactionRepository;
+
+    @Autowired
     private PasswordEncoder passwordEncoder;
 
     @Autowired
@@ -76,7 +80,13 @@ class AccountSecurityIntegrationTest {
     @BeforeEach
     void setUp() {
 
+        // Delete transactions first because they reference accounts
+        bankTransactionRepository.deleteAll();
+
+        // Delete accounts after transactions
         accountRepository.deleteAll();
+
+        // Delete users last
         userRepository.deleteAll();
 
         User alice = userRepository.save(

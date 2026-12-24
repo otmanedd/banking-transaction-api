@@ -5,13 +5,17 @@ import com.otman.bankingtransactionapi.dto.AccountResponse;
 import com.otman.bankingtransactionapi.dto.CreateAccountRequest;
 import com.otman.bankingtransactionapi.dto.DepositRequest;
 import com.otman.bankingtransactionapi.dto.TransferRequest;
+import com.otman.bankingtransactionapi.dto.TransactionResponse;
 import com.otman.bankingtransactionapi.dto.WithdrawRequest;
 import com.otman.bankingtransactionapi.entity.Account;
+import com.otman.bankingtransactionapi.entity.BankTransaction;
+import com.otman.bankingtransactionapi.enums.TransactionType;
 import com.otman.bankingtransactionapi.entity.User;
 import com.otman.bankingtransactionapi.exception.AccountNotFoundException;
 import com.otman.bankingtransactionapi.exception.DuplicateAccountNumberException;
 import com.otman.bankingtransactionapi.exception.InsufficientBalanceException;
 import com.otman.bankingtransactionapi.repository.AccountRepository;
+import com.otman.bankingtransactionapi.repository.BankTransactionRepository;
 import com.otman.bankingtransactionapi.repository.UserRepository;
 import com.otman.bankingtransactionapi.service.AccountService;
 
@@ -25,6 +29,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 
 import java.lang.reflect.Field;
 import java.math.BigDecimal;
@@ -44,6 +49,9 @@ class AccountServiceTest {
 
     @Mock
     private UserRepository userRepository;
+
+    @Mock
+    private BankTransactionRepository bankTransactionRepository;
 
     @InjectMocks
     private AccountService accountService;
@@ -582,4 +590,163 @@ class AccountServiceTest {
                 any(Pageable.class)
         );
     }
+
+
+    // ==========================================
+    // 6. TRANSACTION HISTORY TESTS
+    // ==========================================
+
+    @Test
+    void deposit_ShouldSaveDepositTransaction() {
+
+        DepositRequest request = new DepositRequest();
+        request.setAccountId(1L);
+        request.setAmount(BigDecimal.valueOf(500));
+
+        Account account = createAccount(1L, BigDecimal.valueOf(1000));
+
+        when(accountRepository.findByIdAndUser_Username(1L, USERNAME))
+                .thenReturn(Optional.of(account));
+
+        when(accountRepository.save(any(Account.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        accountService.deposit(request, USERNAME);
+
+        org.mockito.ArgumentCaptor<BankTransaction> captor =
+                org.mockito.ArgumentCaptor.forClass(BankTransaction.class);
+
+        verify(bankTransactionRepository).save(captor.capture());
+
+        BankTransaction savedTransaction = captor.getValue();
+
+        assertEquals(TransactionType.DEPOSIT, savedTransaction.getTransactionType());
+        assertEquals(BigDecimal.valueOf(500), savedTransaction.getAmount());
+        assertNull(savedTransaction.getSourceAccount());
+        assertEquals(account, savedTransaction.getTargetAccount());
+    }
+
+    @Test
+    void withdraw_ShouldSaveWithdrawalTransaction() {
+
+        WithdrawRequest request = new WithdrawRequest();
+        request.setAccountId(1L);
+        request.setAmount(BigDecimal.valueOf(300));
+
+        Account account = createAccount(1L, BigDecimal.valueOf(1000));
+
+        when(accountRepository.findByIdAndUser_Username(1L, USERNAME))
+                .thenReturn(Optional.of(account));
+
+        when(accountRepository.save(any(Account.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        accountService.withdraw(request, USERNAME);
+
+        org.mockito.ArgumentCaptor<BankTransaction> captor =
+                org.mockito.ArgumentCaptor.forClass(BankTransaction.class);
+
+        verify(bankTransactionRepository).save(captor.capture());
+
+        BankTransaction savedTransaction = captor.getValue();
+
+        assertEquals(TransactionType.WITHDRAWAL, savedTransaction.getTransactionType());
+        assertEquals(BigDecimal.valueOf(300), savedTransaction.getAmount());
+        assertEquals(account, savedTransaction.getSourceAccount());
+        assertNull(savedTransaction.getTargetAccount());
+    }
+
+    @Test
+    void transfer_ShouldSaveTransferTransactionWithBothAccounts() {
+
+        TransferRequest request = new TransferRequest();
+        request.setFromAccountId(1L);
+        request.setToAccountId(2L);
+        request.setAmount(BigDecimal.valueOf(400));
+
+        Account fromAccount = createAccount(1L, BigDecimal.valueOf(1000));
+        Account toAccount = createAccount(2L, BigDecimal.valueOf(500));
+
+        when(accountRepository.findByIdAndUser_UsernameForUpdate(1L, USERNAME))
+                .thenReturn(Optional.of(fromAccount));
+
+        when(accountRepository.findByIdAndUser_UsernameForUpdate(2L, USERNAME))
+                .thenReturn(Optional.of(toAccount));
+
+        accountService.transfer(request, USERNAME);
+
+        org.mockito.ArgumentCaptor<BankTransaction> captor =
+                org.mockito.ArgumentCaptor.forClass(BankTransaction.class);
+
+        verify(bankTransactionRepository).save(captor.capture());
+
+        BankTransaction savedTransaction = captor.getValue();
+
+        assertEquals(TransactionType.TRANSFER, savedTransaction.getTransactionType());
+        assertEquals(BigDecimal.valueOf(400), savedTransaction.getAmount());
+        assertEquals(fromAccount, savedTransaction.getSourceAccount());
+        assertEquals(toAccount, savedTransaction.getTargetAccount());
+    }
+
+    @Test
+    void getTransactions_ShouldReturnHistory_WhenAccountBelongsToUser() {
+
+        Account account = createAccount(1L, BigDecimal.valueOf(1000));
+
+        BankTransaction transaction = new BankTransaction(
+                TransactionType.DEPOSIT,
+                BigDecimal.valueOf(500),
+                null,
+                account
+        );
+
+        when(accountRepository.findByIdAndUser_Username(1L, USERNAME))
+                .thenReturn(Optional.of(account));
+
+        when(bankTransactionRepository.findBySourceAccount_IdOrTargetAccount_Id(
+                eq(1L),
+                eq(1L),
+                any(Pageable.class)
+        )).thenReturn(new PageImpl<>(List.of(transaction)));
+
+        var response = accountService.getTransactions(1L, 0, 10, USERNAME);
+
+        assertEquals(1, response.getTotalElements());
+
+        TransactionResponse result = response.getContent().get(0);
+
+        assertEquals(TransactionType.DEPOSIT, result.getTransactionType());
+        assertEquals(BigDecimal.valueOf(500), result.getAmount());
+        assertNull(result.getSourceAccountId());
+        assertEquals(1L, result.getTargetAccountId());
+
+        org.mockito.ArgumentCaptor<Pageable> pageableCaptor =
+                org.mockito.ArgumentCaptor.forClass(Pageable.class);
+
+        verify(bankTransactionRepository).findBySourceAccount_IdOrTargetAccount_Id(
+                eq(1L),
+                eq(1L),
+                pageableCaptor.capture()
+        );
+
+        Sort sort = pageableCaptor.getValue().getSort();
+
+        assertEquals(Sort.Direction.DESC, sort.getOrderFor("createdAt").getDirection());
+        assertEquals(Sort.Direction.DESC, sort.getOrderFor("id").getDirection());
+    }
+
+    @Test
+    void getTransactions_ShouldThrowException_WhenAccountDoesNotBelongToUser() {
+
+        when(accountRepository.findByIdAndUser_Username(1L, USERNAME))
+                .thenReturn(Optional.empty());
+
+        assertThrows(
+                AccountNotFoundException.class,
+                () -> accountService.getTransactions(1L, 0, 10, USERNAME)
+        );
+
+        verifyNoInteractions(bankTransactionRepository);
+    }
+
 }
