@@ -12,13 +12,13 @@ import org.junit.jupiter.api.Test;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 
-import org.testcontainers.junit.jupiter.Container;
-import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.math.BigDecimal;
@@ -29,22 +29,33 @@ import java.net.http.HttpResponse;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@Testcontainers
+@SpringBootTest(
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        properties = {
+                "spring.jpa.hibernate.ddl-auto=create-drop",
+                "jwt.secret=test-secret-key-for-jwt-signing-1234567890"
+        }
+)
+@Import(AccountSecurityIntegrationTest.PostgresTestConfiguration.class)
 class AccountSecurityIntegrationTest {
 
-    @Container
-    static final PostgreSQLContainer postgres =
-            new PostgreSQLContainer("postgres:16-alpine");
+    // ==========================================
+    // SPRING-MANAGED POSTGRESQL CONTAINER
+    // ==========================================
 
-    @DynamicPropertySource
-    static void configureProperties(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", postgres::getJdbcUrl);
-        registry.add("spring.datasource.username", postgres::getUsername);
-        registry.add("spring.datasource.password", postgres::getPassword);
-        registry.add("spring.jpa.hibernate.ddl-auto", () -> "create-drop");
-        registry.add("jwt.secret", () -> "test-secret-key-for-jwt-signing-1234567890");
+    @TestConfiguration(proxyBeanMethods = false)
+    static class PostgresTestConfiguration {
+
+        @Bean
+        @ServiceConnection
+        PostgreSQLContainer postgresContainer() {
+            return new PostgreSQLContainer("postgres:16-alpine");
+        }
     }
+
+    // ==========================================
+    // AUTOWIRED COMPONENTS
+    // ==========================================
 
     @Value("${local.server.port}")
     private int port;
@@ -63,6 +74,10 @@ class AccountSecurityIntegrationTest {
 
     private String aliceToken;
     private String bobToken;
+
+    // ==========================================
+    // TEST DATA
+    // ==========================================
 
     @BeforeEach
     void setUp() {
@@ -83,6 +98,7 @@ class AccountSecurityIntegrationTest {
                 "alice",
                 new BigDecimal("1000.00")
         );
+
         aliceAccount.setUser(alice);
         accountRepository.save(aliceAccount);
 
@@ -91,12 +107,17 @@ class AccountSecurityIntegrationTest {
                 "bob",
                 new BigDecimal("2000.00")
         );
+
         bobAccount.setUser(bob);
         accountRepository.save(bobAccount);
 
         aliceToken = jwtService.generateToken("alice");
         bobToken = jwtService.generateToken("bob");
     }
+
+    // ==========================================
+    // 1. UNAUTHENTICATED ACCESS
+    // ==========================================
 
     @Test
     void shouldReturn401WhenNoTokenIsProvided() throws Exception {
@@ -106,16 +127,26 @@ class AccountSecurityIntegrationTest {
         assertEquals(401, response.statusCode());
     }
 
+    // ==========================================
+    // 2. INVALID JWT
+    // ==========================================
+
     @Test
     void shouldReturn401WhenInvalidTokenIsProvided() throws Exception {
 
-        HttpResponse<String> response = sendGetRequest("invalid-token");
+        HttpResponse<String> response =
+                sendGetRequest("invalid-token");
 
         assertEquals(401, response.statusCode());
     }
 
+    // ==========================================
+    // 3. USER ACCOUNT ISOLATION
+    // ==========================================
+
     @Test
-    void shouldOnlyReturnAccountsOwnedByAuthenticatedUser() throws Exception {
+    void shouldOnlyReturnAccountsOwnedByAuthenticatedUser()
+            throws Exception {
 
         HttpResponse<String> aliceResponse =
                 sendGetRequest(aliceToken);
@@ -133,6 +164,10 @@ class AccountSecurityIntegrationTest {
         assertFalse(bobResponse.body().contains("DE-ALICE-001"));
     }
 
+    // ==========================================
+    // HTTP HELPER
+    // ==========================================
+
     private HttpResponse<String> sendGetRequest(String token)
             throws Exception {
 
@@ -143,7 +178,10 @@ class AccountSecurityIntegrationTest {
                 .GET();
 
         if (token != null) {
-            requestBuilder.header("Authorization", "Bearer " + token);
+            requestBuilder.header(
+                    "Authorization",
+                    "Bearer " + token
+            );
         }
 
         return HttpClient.newHttpClient().send(
