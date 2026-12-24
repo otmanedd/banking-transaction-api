@@ -422,6 +422,17 @@ This is an educational portfolio project, not a production-ready banking system.
 - Automated unit and integration testing
 - Containerization and environment configuration
 
+
+## 📸 API Documentation – Swagger UI
+
+### API Overview
+
+![Swagger API Overview](screenshots/swagger-transactions.png)
+
+### Transaction History
+
+![Swagger Transaction History](screenshots/swagger-transactions-2.png)
+
 ## Author
 
 **Otmane Dyaf**
