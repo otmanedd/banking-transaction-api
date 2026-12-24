@@ -94,6 +94,7 @@ public class AccountService {
     }
 
     // Deposit money into an account owned by the authenticated user
+    @Transactional
     public AccountResponse deposit(DepositRequest request, String username) {
 
         Account account = findOwnedAccount(request.getAccountId(), username);
@@ -117,6 +118,7 @@ public class AccountService {
     }
 
     // Withdraw money from an account owned by the authenticated user
+    @Transactional
     public AccountResponse withdraw(WithdrawRequest request, String username) {
 
         Account account = findOwnedAccount(request.getAccountId(), username);
@@ -153,12 +155,33 @@ public class AccountService {
     @Transactional
     public String transfer(TransferRequest request, String username) {
 
-        if (request.getFromAccountId().equals(request.getToAccountId())) {
+        Long fromId = request.getFromAccountId();
+        Long toId = request.getToAccountId();
+
+        if (fromId.equals(toId)) {
             throw new IllegalArgumentException("Cannot transfer money to the same account");
         }
 
-        Account fromAccount = findOwnedAccount(request.getFromAccountId(), username);
-        Account toAccount = findOwnedAccount(request.getToAccountId(), username);
+        // Always lock accounts in ascending ID order to reduce deadlock risk
+        Account firstAccount;
+        Account secondAccount;
+
+        if (fromId < toId) {
+            firstAccount = findOwnedAccountForUpdate(fromId, username);
+            secondAccount = findOwnedAccountForUpdate(toId, username);
+        } else {
+            firstAccount = findOwnedAccountForUpdate(toId, username);
+            secondAccount = findOwnedAccountForUpdate(fromId, username);
+        }
+
+        // Identify sender and receiver after acquiring both locks
+        Account fromAccount = fromId.equals(firstAccount.getId())
+                ? firstAccount
+                : secondAccount;
+
+        Account toAccount = toId.equals(firstAccount.getId())
+                ? firstAccount
+                : secondAccount;
 
         if (request.getAmount().compareTo(BigDecimal.ZERO) <= 0) {
             logger.warn("Transfer failed. Invalid amount: {}", request.getAmount());
@@ -195,6 +218,19 @@ public class AccountService {
     private Account findOwnedAccount(Long id, String username) {
 
         return accountRepository.findByIdAndUser_Username(id, username)
+                .orElseThrow(() -> {
+                    logger.warn("Account access denied or account not found. Account id: {}, user: {}",
+                            id, username
+                    );
+
+                    return new AccountNotFoundException("Account not found with id: " + id);
+                });
+    }
+
+    // Find and lock an account owned by the authenticated user
+    private Account findOwnedAccountForUpdate(Long id, String username) {
+
+        return accountRepository.findByIdAndUser_UsernameForUpdate(id, username)
                 .orElseThrow(() -> {
                     logger.warn("Account access denied or account not found. Account id: {}, user: {}",
                             id, username

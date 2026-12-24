@@ -26,6 +26,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
 
+import java.lang.reflect.Field;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
@@ -52,6 +53,24 @@ class AccountServiceTest {
     @BeforeEach
     void setUp() {
         user = new User(USERNAME, "password");
+    }
+
+    // Helper: create an Account with a specific ID for unit tests
+    private Account createAccount(Long id, BigDecimal balance) {
+        Account account = new Account();
+        account.setBalance(balance);
+
+        try {
+            Field idField = Account.class.getDeclaredField("id");
+            idField.setAccessible(true);
+            idField.set(account, id);
+        } catch (ReflectiveOperationException e) {
+            throw new RuntimeException(
+                    "Could not set account ID for test", e
+            );
+        }
+
+        return account;
     }
 
     // ==========================================
@@ -145,8 +164,7 @@ class AccountServiceTest {
         request.setAccountId(1L);
         request.setAmount(BigDecimal.valueOf(500));
 
-        Account account = new Account();
-        account.setBalance(BigDecimal.valueOf(1000));
+        Account account = createAccount(1L, BigDecimal.valueOf(1000));
 
         when(accountRepository.findByIdAndUser_Username(1L, USERNAME))
                 .thenReturn(Optional.of(account));
@@ -172,8 +190,7 @@ class AccountServiceTest {
         request.setAccountId(1L);
         request.setAmount(BigDecimal.valueOf(-100));
 
-        Account account = new Account();
-        account.setBalance(BigDecimal.valueOf(1000));
+        Account account = createAccount(1L, BigDecimal.valueOf(1000));
 
         when(accountRepository.findByIdAndUser_Username(1L, USERNAME))
                 .thenReturn(Optional.of(account));
@@ -195,8 +212,7 @@ class AccountServiceTest {
         request.setAccountId(1L);
         request.setAmount(BigDecimal.ZERO);
 
-        Account account = new Account();
-        account.setBalance(BigDecimal.valueOf(1000));
+        Account account = createAccount(1L, BigDecimal.valueOf(1000));
 
         when(accountRepository.findByIdAndUser_Username(1L, USERNAME))
                 .thenReturn(Optional.of(account));
@@ -240,8 +256,7 @@ class AccountServiceTest {
         request.setAccountId(1L);
         request.setAmount(BigDecimal.valueOf(300));
 
-        Account account = new Account();
-        account.setBalance(BigDecimal.valueOf(1000));
+        Account account = createAccount(1L, BigDecimal.valueOf(1000));
 
         when(accountRepository.findByIdAndUser_Username(1L, USERNAME))
                 .thenReturn(Optional.of(account));
@@ -264,8 +279,7 @@ class AccountServiceTest {
         request.setAccountId(1L);
         request.setAmount(BigDecimal.valueOf(-100));
 
-        Account account = new Account();
-        account.setBalance(BigDecimal.valueOf(1000));
+        Account account = createAccount(1L, BigDecimal.valueOf(1000));
 
         when(accountRepository.findByIdAndUser_Username(1L, USERNAME))
                 .thenReturn(Optional.of(account));
@@ -287,8 +301,7 @@ class AccountServiceTest {
         request.setAccountId(1L);
         request.setAmount(BigDecimal.valueOf(1500));
 
-        Account account = new Account();
-        account.setBalance(BigDecimal.valueOf(1000));
+        Account account = createAccount(1L, BigDecimal.valueOf(1000));
 
         when(accountRepository.findByIdAndUser_Username(1L, USERNAME))
                 .thenReturn(Optional.of(account));
@@ -310,8 +323,7 @@ class AccountServiceTest {
         request.setAccountId(1L);
         request.setAmount(BigDecimal.ZERO);
 
-        Account account = new Account();
-        account.setBalance(BigDecimal.valueOf(1000));
+        Account account = createAccount(1L, BigDecimal.valueOf(1000));
 
         when(accountRepository.findByIdAndUser_Username(1L, USERNAME))
                 .thenReturn(Optional.of(account));
@@ -333,8 +345,7 @@ class AccountServiceTest {
         request.setAccountId(1L);
         request.setAmount(BigDecimal.valueOf(1000));
 
-        Account account = new Account();
-        account.setBalance(BigDecimal.valueOf(1000));
+        Account account = createAccount(1L, BigDecimal.valueOf(1000));
 
         when(accountRepository.findByIdAndUser_Username(1L, USERNAME))
                 .thenReturn(Optional.of(account));
@@ -363,16 +374,13 @@ class AccountServiceTest {
         request.setToAccountId(2L);
         request.setAmount(BigDecimal.valueOf(400));
 
-        Account fromAccount = new Account();
-        fromAccount.setBalance(BigDecimal.valueOf(1000));
+        Account fromAccount = createAccount(1L, BigDecimal.valueOf(1000));
+        Account toAccount = createAccount(2L, BigDecimal.valueOf(500));
 
-        Account toAccount = new Account();
-        toAccount.setBalance(BigDecimal.valueOf(500));
-
-        when(accountRepository.findByIdAndUser_Username(1L, USERNAME))
+        when(accountRepository.findByIdAndUser_UsernameForUpdate(1L, USERNAME))
                 .thenReturn(Optional.of(fromAccount));
 
-        when(accountRepository.findByIdAndUser_Username(2L, USERNAME))
+        when(accountRepository.findByIdAndUser_UsernameForUpdate(2L, USERNAME))
                 .thenReturn(Optional.of(toAccount));
 
         String result = accountService.transfer(request, USERNAME);
@@ -381,6 +389,12 @@ class AccountServiceTest {
 
         assertEquals(BigDecimal.valueOf(600), fromAccount.getBalance());
         assertEquals(BigDecimal.valueOf(900), toAccount.getBalance());
+
+        verify(accountRepository)
+                .findByIdAndUser_UsernameForUpdate(1L, USERNAME);
+
+        verify(accountRepository)
+                .findByIdAndUser_UsernameForUpdate(2L, USERNAME);
 
         verify(accountRepository).save(fromAccount);
         verify(accountRepository).save(toAccount);
@@ -394,13 +408,12 @@ class AccountServiceTest {
         request.setToAccountId(2L);
         request.setAmount(BigDecimal.valueOf(400));
 
-        Account fromAccount = new Account();
-        fromAccount.setBalance(BigDecimal.valueOf(1000));
+        Account fromAccount = createAccount(1L, BigDecimal.valueOf(1000));
 
-        when(accountRepository.findByIdAndUser_Username(1L, USERNAME))
+        when(accountRepository.findByIdAndUser_UsernameForUpdate(1L, USERNAME))
                 .thenReturn(Optional.of(fromAccount));
 
-        when(accountRepository.findByIdAndUser_Username(2L, USERNAME))
+        when(accountRepository.findByIdAndUser_UsernameForUpdate(2L, USERNAME))
                 .thenReturn(Optional.empty());
 
         assertThrows(
@@ -426,6 +439,9 @@ class AccountServiceTest {
                 () -> accountService.transfer(request, USERNAME)
         );
 
+        verify(accountRepository, never())
+                .findByIdAndUser_UsernameForUpdate(anyLong(), anyString());
+
         verify(accountRepository, never()).save(any(Account.class));
     }
 
@@ -437,16 +453,13 @@ class AccountServiceTest {
         request.setToAccountId(2L);
         request.setAmount(BigDecimal.valueOf(-100));
 
-        Account fromAccount = new Account();
-        fromAccount.setBalance(BigDecimal.valueOf(1000));
+        Account fromAccount = createAccount(1L, BigDecimal.valueOf(1000));
+        Account toAccount = createAccount(2L, BigDecimal.valueOf(500));
 
-        Account toAccount = new Account();
-        toAccount.setBalance(BigDecimal.valueOf(500));
-
-        when(accountRepository.findByIdAndUser_Username(1L, USERNAME))
+        when(accountRepository.findByIdAndUser_UsernameForUpdate(1L, USERNAME))
                 .thenReturn(Optional.of(fromAccount));
 
-        when(accountRepository.findByIdAndUser_Username(2L, USERNAME))
+        when(accountRepository.findByIdAndUser_UsernameForUpdate(2L, USERNAME))
                 .thenReturn(Optional.of(toAccount));
 
         assertThrows(
@@ -468,16 +481,13 @@ class AccountServiceTest {
         request.setToAccountId(2L);
         request.setAmount(BigDecimal.ZERO);
 
-        Account fromAccount = new Account();
-        fromAccount.setBalance(BigDecimal.valueOf(1000));
+        Account fromAccount = createAccount(1L, BigDecimal.valueOf(1000));
+        Account toAccount = createAccount(2L, BigDecimal.valueOf(500));
 
-        Account toAccount = new Account();
-        toAccount.setBalance(BigDecimal.valueOf(500));
-
-        when(accountRepository.findByIdAndUser_Username(1L, USERNAME))
+        when(accountRepository.findByIdAndUser_UsernameForUpdate(1L, USERNAME))
                 .thenReturn(Optional.of(fromAccount));
 
-        when(accountRepository.findByIdAndUser_Username(2L, USERNAME))
+        when(accountRepository.findByIdAndUser_UsernameForUpdate(2L, USERNAME))
                 .thenReturn(Optional.of(toAccount));
 
         assertThrows(
@@ -499,16 +509,13 @@ class AccountServiceTest {
         request.setToAccountId(2L);
         request.setAmount(BigDecimal.valueOf(1500));
 
-        Account fromAccount = new Account();
-        fromAccount.setBalance(BigDecimal.valueOf(1000));
+        Account fromAccount = createAccount(1L, BigDecimal.valueOf(1000));
+        Account toAccount = createAccount(2L, BigDecimal.valueOf(500));
 
-        Account toAccount = new Account();
-        toAccount.setBalance(BigDecimal.valueOf(500));
-
-        when(accountRepository.findByIdAndUser_Username(1L, USERNAME))
+        when(accountRepository.findByIdAndUser_UsernameForUpdate(1L, USERNAME))
                 .thenReturn(Optional.of(fromAccount));
 
-        when(accountRepository.findByIdAndUser_Username(2L, USERNAME))
+        when(accountRepository.findByIdAndUser_UsernameForUpdate(2L, USERNAME))
                 .thenReturn(Optional.of(toAccount));
 
         assertThrows(
@@ -530,7 +537,7 @@ class AccountServiceTest {
         request.setToAccountId(2L);
         request.setAmount(BigDecimal.valueOf(400));
 
-        when(accountRepository.findByIdAndUser_Username(1L, USERNAME))
+        when(accountRepository.findByIdAndUser_UsernameForUpdate(1L, USERNAME))
                 .thenReturn(Optional.empty());
 
         assertThrows(
@@ -539,7 +546,7 @@ class AccountServiceTest {
         );
 
         verify(accountRepository, never())
-                .findByIdAndUser_Username(2L, USERNAME);
+                .findByIdAndUser_UsernameForUpdate(2L, USERNAME);
 
         verify(accountRepository, never()).save(any(Account.class));
     }
