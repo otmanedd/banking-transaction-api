@@ -121,6 +121,13 @@ src/
         ├── service/
         └── ...
 ```
+## 📸 API Documentation – Swagger UI
+
+### API Overview
+![Swagger API Overview](screenshots/swagger-transactions.png)
+
+### Transaction History
+![Swagger Transaction History](screenshots/swagger-transactions-2.png)
 
 ## Getting Started
 
