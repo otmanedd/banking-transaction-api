@@ -1,142 +1,135 @@
-# Banking Transaction API 💳
+# Banking Transaction API
 
-A RESTful banking backend built with **Java 17, Spring Boot, PostgreSQL, Spring Security, and JWT**.
+A secure RESTful banking backend built with **Java 21, Spring Boot 4, PostgreSQL, Spring Security, and JWT**.
 
-This project provides secure user authentication and banking operations such as account management, deposits, withdrawals, and money transfers.
+This project demonstrates practical backend engineering through secure authentication, account management, financial transactions, transaction history, database migrations, concurrency control, and automated testing.
 
-It demonstrates backend development concepts including layered architecture, REST API design, database persistence, input validation, exception handling, automated testing, and containerization.
+## Features
 
-## 🚀 Features
-
-### 🔐 Authentication & Security
+### Authentication & Security
 - User registration and login
 - JWT-based authentication
-- Protected API endpoints
 - Password hashing with BCrypt
-- Spring Security integration
-- User-specific account access
+- Protected API endpoints
+- User-specific account ownership and access control
+- Request validation
 
-### 💰 Banking Operations
+### Banking Operations
 - Create bank accounts
 - Retrieve accounts with pagination
 - Retrieve individual accounts
 - Deposit money
 - Withdraw money
 - Transfer money between accounts
-- Prevent unauthorized access to other users' accounts
-- Validate transaction amounts and account balances
+- Prevent overdrafts
+- Validate transaction amounts and account ownership
 
-### ⚙️ Backend Features
-- RESTful API design
-- Layered architecture
-- DTO pattern
-- Input validation
-- Global exception handling
+### Transaction History
+- Persistent transaction records
+- Deposit, withdrawal, and transfer tracking
+- Paginated transaction history
+- Source and target account references
+- Chronological transaction retrieval
+- Transaction persistence within database transactions
+
+### Reliability & Data Integrity
 - Transaction management with `@Transactional`
-- Spring Data JPA and Hibernate
-- Logging with SLF4J
-- Unit and integration testing
+- Optimistic locking using JPA `@Version`
+- Pessimistic locking for safe account transfers
+- Consistent account locking order
+- Database constraints for transaction integrity
+- Centralized exception handling
 
-### 🐳 Docker
-- Multi-stage Docker build
-- Docker Compose
-- PostgreSQL container
-- Persistent database volume
+### Database & Infrastructure
+- PostgreSQL persistence
+- Flyway database migrations
+- Hibernate / Spring Data JPA
+- Docker and Docker Compose
 - Environment-based configuration
+- Multi-stage Docker build
 
-### 📖 API Documentation
+### API Documentation
 - Swagger UI
-- OpenAPI documentation
+- OpenAPI 3 documentation
 
-## 🛠️ Technologies
+## Tech Stack
 
 | Technology | Purpose |
 |---|---|
-| Java 17 | Programming language |
-| Spring Boot | Backend framework |
+| Java 21 | Programming language |
+| Spring Boot 4 | Backend framework |
 | Spring Security | Authentication and authorization |
-| JWT | Token-based authentication |
-| Spring Data JPA | Database access |
+| JWT | Stateless authentication |
+| Spring Data JPA | Data access |
 | Hibernate | ORM |
 | PostgreSQL | Relational database |
+| Flyway | Database migrations |
 | Maven | Build and dependency management |
-| JUnit 5 | Unit and integration testing |
-| Mockito | Mocking |
+| JUnit 5 | Automated testing |
+| Mockito | Unit testing and mocking |
 | Testcontainers | PostgreSQL integration testing |
 | Docker | Containerization |
 | Docker Compose | Container orchestration |
 | Swagger / OpenAPI | API documentation |
 
-## 🏗️ Architecture
+## Architecture
 
 The application follows a layered architecture:
 
 ```text
-              Client
-                 |
-                 v
-          Controller Layer
-                 |
-                 v
-           Service Layer
-                 |
-                 v
-         Repository Layer
-                 |
-                 v
-          PostgreSQL DB
+                 Client
+                   |
+                   v
+           Controller Layer
+                   |
+                   v
+             Service Layer
+                   |
+                   v
+           Repository Layer
+                   |
+                   v
+              PostgreSQL
 ```
 
 ### Project Structure
 
 ```text
-src/main/java/com/otman/bankingtransactionapi/
-
-├── config/
-│   ├── SecurityConfig.java
-│   ├── JwtAuthenticationFilter.java
-│   └── OpenApiConfig.java
+src/
+├── main/
+│   ├── java/com/otman/bankingtransactionapi/
+│   │   ├── config/
+│   │   ├── controller/
+│   │   ├── dto/
+│   │   ├── entity/
+│   │   ├── enums/
+│   │   ├── exception/
+│   │   ├── repository/
+│   │   ├── service/
+│   │   └── BankingTransactionApiApplication.java
+│   │
+│   └── resources/
+│       ├── application.properties
+│       └── db/migration/
+│           ├── V1__create_users_and_accounts.sql
+│           ├── V2__add_account_version.sql
+│           └── V3__create_transactions.sql
 │
-├── controller/
-│   ├── AccountController.java
-│   └── AuthController.java
-│
-├── service/
-│   ├── AccountService.java
-│   ├── AuthService.java
-│   └── JwtService.java
-│
-├── repository/
-│   ├── AccountRepository.java
-│   └── UserRepository.java
-│
-├── entity/
-│   ├── Account.java
-│   └── User.java
-│
-├── dto/
-│
-├── exception/
-│
-└── BankingTransactionApiApplication.java
+└── test/
+    └── java/com/otman/bankingtransactionapi/
+        ├── controller/
+        ├── service/
+        └── ...
 ```
 
-## ⚙️ Requirements
+## Getting Started
 
-For local development without Docker:
+### Requirements
 
-- Java 17 or newer
-- PostgreSQL
-- Maven (optional, because the project includes Maven Wrapper)
-
-For Docker:
-
+- Java 21
 - Docker Desktop
 - Docker Compose
-
-## ▶️ Run with Docker Compose
-
-The easiest way to start the application is with Docker Compose.
+- Git
 
 ### 1. Clone the repository
 
@@ -154,46 +147,47 @@ PGPASSWORD=your_database_password
 JWT_SECRET=your_generated_jwt_secret
 ```
 
-Generate a JWT secret with:
+Generate a JWT secret:
 
 ```bash
 openssl rand -base64 32
 ```
 
-**Important:** Never commit your `.env` file or expose your JWT secret.
+Never commit your `.env` file or expose your secrets.
 
-### 3. Build and start the containers
+### 3. Start with Docker Compose
 
 ```bash
 docker compose up --build -d
 ```
 
-This starts:
-
-- Spring Boot API
-- PostgreSQL database
-
-### 4. Check container status
+Check the containers:
 
 ```bash
 docker compose ps
 ```
 
-### 5. Open the API
+### 4. Access the application
 
-Application:
+**Application:**
 
 ```text
 http://localhost:8081
 ```
 
-Swagger UI:
+**Swagger UI:**
 
 ```text
 http://localhost:8081/swagger-ui.html
 ```
 
-### 6. Stop the containers
+**OpenAPI specification:**
+
+```text
+http://localhost:8081/v3/api-docs
+```
+
+### 5. Stop the application
 
 ```bash
 docker compose down
@@ -201,157 +195,227 @@ docker compose down
 
 The PostgreSQL data is stored in a persistent Docker volume.
 
-## 🔧 Run Locally Without Docker
+## Run Locally Without Docker Compose
 
-### 1. Configure PostgreSQL
+You need a running PostgreSQL instance.
 
-Create a database:
+### 1. Configure the database
+
+Create a database named:
 
 ```sql
 CREATE DATABASE banking_db;
 ```
 
-### 2. Set environment variables
+### 2. Configure environment variables
 
-Configure the following variables:
+Set the following variables in your environment or `.env` file:
 
-```text
+```properties
 PGHOST=localhost
 PGPORT=5432
 PGDATABASE=banking_db
-PGUSER=postgres
+PGUSER=dbtuser
 PGPASSWORD=your_database_password
 JWT_SECRET=your_generated_jwt_secret
 ```
 
-### 3. Build the project
-
-macOS / Linux:
+### 3. Load environment variables (macOS / Linux)
 
 ```bash
-./mvnw clean package
+set -a
+source .env
+set +a
 ```
 
-Windows:
+### 4. Build and test
 
 ```bash
-mvnw.cmd clean package
+./mvnw clean verify
 ```
 
-### 4. Start the application
+### 5. Start the application
 
 ```bash
 ./mvnw spring-boot:run
 ```
 
-By default, the application starts on:
+The application runs at:
 
 ```text
 http://localhost:8080
 ```
 
-## 🔐 Authentication API
+Flyway automatically validates and applies pending database migrations during startup.
 
-### Register a user
+## API Endpoints
+
+All account endpoints require JWT authentication.
+
+### Authentication
+
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/auth/register` | Register a new user |
+| POST | `/auth/login` | Authenticate and receive a JWT |
+
+### Accounts
+
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | `/accounts` | Create a bank account |
+| GET | `/accounts?page=0&size=10` | Retrieve accounts with pagination |
+| GET | `/accounts/{id}` | Retrieve an account |
+| POST | `/accounts/deposit` | Deposit money |
+| POST | `/accounts/withdraw` | Withdraw money |
+| POST | `/accounts/transfer` | Transfer money |
+
+### Transaction History
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/accounts/{id}/transactions?page=0&size=10` | Retrieve paginated transaction history |
+
+### Example: Register
 
 `POST /auth/register`
 
-Example request:
-
 ```json
 {
-  "username": "otmane",
+  "username": "testuser",
   "password": "password123"
 }
 ```
 
-### Login
+### Example: Login
 
 `POST /auth/login`
 
-Example request:
-
 ```json
 {
-  "username": "otmane",
+  "username": "testuser",
   "password": "password123"
 }
 ```
 
 The response contains a JWT token.
 
-### Access protected endpoints
+Use the token in subsequent requests:
 
-Include the token in the HTTP Authorization header:
-
-```text
+```http
 Authorization: Bearer YOUR_JWT_TOKEN
 ```
 
-## 💳 API Endpoints
+### Example: Deposit
 
-### Authentication
+`POST /accounts/deposit`
 
-| Method | Endpoint | Description |
-|---|---|---|
-| POST | `/auth/register` | Register a user |
-| POST | `/auth/login` | Authenticate a user |
-
-### Accounts
-
-| Method | Endpoint | Description |
-|---|---|---|
-| POST | `/accounts` | Create an account |
-| GET | `/accounts?page=0&size=10` | Get accounts with pagination |
-| GET | `/accounts/{id}` | Get an account by ID |
-| POST | `/accounts/deposit` | Deposit money |
-| POST | `/accounts/withdraw` | Withdraw money |
-| POST | `/accounts/transfer` | Transfer money |
-
-Account endpoints require JWT authentication.
-
-## 🧪 Testing
-
-Run all tests:
-
-```bash
-./mvnw clean test
+```json
+{
+  "accountId": 1,
+  "amount": 100.00
+}
 ```
 
-The project includes:
+### Example: Transfer
 
-- Unit tests using JUnit 5 and Mockito
-- Integration tests using Spring Boot and Testcontainers
-- PostgreSQL integration testing
-- Security tests for authentication and user-specific account access
+`POST /accounts/transfer`
 
-## 🔒 Security Considerations
+```json
+{
+  "fromAccountId": 1,
+  "toAccountId": 2,
+  "amount": 50.00
+}
+```
 
-The application includes:
+### Example: Retrieve Transaction History
+
+`GET /accounts/1/transactions?page=0&size=10`
+
+Example response structure:
+
+```json
+{
+  "content": [
+    {
+      "id": 1,
+      "transactionType": "DEPOSIT",
+      "amount": 100.00,
+      "sourceAccountId": null,
+      "targetAccountId": 1,
+      "createdAt": "2026-12-24T10:30:00"
+    }
+  ],
+  "totalElements": 1,
+  "totalPages": 1,
+  "size": 10,
+  "number": 0
+}
+```
+
+## Database Migrations
+
+Flyway manages the database schema through versioned SQL migrations.
+
+| Migration | Description |
+|---|---|
+| V1 | Creates users and accounts tables |
+| V2 | Adds optimistic locking version to accounts |
+| V3 | Creates the transaction history table |
+
+Hibernate uses schema validation rather than automatically modifying the database schema.
+
+## Testing
+
+Run the complete test suite:
+
+```bash
+./mvnw clean verify
+```
+
+The project currently passes **56 automated tests**.
+
+Testing includes:
+
+- Unit tests with JUnit 5 and Mockito
+- Service-layer tests
+- Controller tests
+- Authentication and security tests
+- PostgreSQL integration tests with Testcontainers
+- Account ownership validation
+- Concurrent withdrawal scenarios
+- Prevention of account overdrafts
+- Transaction history persistence
+
+## Security Considerations
+
+Implemented security mechanisms include:
 
 - BCrypt password hashing
 - JWT signature validation
 - Protected account endpoints
 - User-specific account access
-- Request validation
-- Externalized JWT secrets
+- Input validation
+- Externalized secrets
+- Database transaction management
 
-For a production banking system, additional measures would be required, such as refresh-token management, rate limiting, audit logging, monitoring, and further security hardening.
+This is an educational portfolio project, not a production-ready banking system. A real financial application would require additional security controls, compliance measures, monitoring, audit logging, and operational safeguards.
 
-## 📚 Learning Outcomes
+## Key Engineering Concepts Demonstrated
 
-This project demonstrates practical experience with:
+- REST API design
+- Layered backend architecture
+- Secure authentication and authorization
+- Relational database modeling
+- Database migrations
+- ACID transaction management
+- Optimistic and pessimistic locking
+- Concurrent request handling
+- Automated unit and integration testing
+- Containerization and environment configuration
 
-- Building REST APIs using Spring Boot
-- Implementing JWT authentication with Spring Security
-- Working with relational databases and JPA
-- Designing layered backend architectures
-- Implementing banking transaction logic
-- Writing unit and integration tests
-- Using Docker and Docker Compose
-- Documenting APIs with Swagger / OpenAPI
-
-## 👨‍💻 Author
+## Author
 
 **Otmane Dyaf**
 
