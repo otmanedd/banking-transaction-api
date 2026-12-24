@@ -26,6 +26,10 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -39,10 +43,6 @@ import static org.junit.jupiter.api.Assertions.*;
 @Import(AccountSecurityIntegrationTest.PostgresTestConfiguration.class)
 class AccountSecurityIntegrationTest {
 
-    // ==========================================
-    // SPRING-MANAGED POSTGRESQL CONTAINER
-    // ==========================================
-
     @TestConfiguration(proxyBeanMethods = false)
     static class PostgresTestConfiguration {
 
@@ -52,10 +52,6 @@ class AccountSecurityIntegrationTest {
             return new PostgreSQLContainer("postgres:16-alpine");
         }
     }
-
-    // ==========================================
-    // AUTOWIRED COMPONENTS
-    // ==========================================
 
     @Value("${local.server.port}")
     private int port;
@@ -72,12 +68,10 @@ class AccountSecurityIntegrationTest {
     @Autowired
     private JwtService jwtService;
 
+    private final HttpClient httpClient = HttpClient.newHttpClient();
+
     private String aliceToken;
     private String bobToken;
-
-    // ==========================================
-    // TEST DATA
-    // ==========================================
 
     @BeforeEach
     void setUp() {
@@ -165,7 +159,101 @@ class AccountSecurityIntegrationTest {
     }
 
     // ==========================================
-    // HTTP HELPER
+    // 4. CONCURRENT WITHDRAWALS
+    // ==========================================
+
+    @Test
+    void shouldPreventOverdraftDuringConcurrentWithdrawals()
+            throws Exception {
+
+        Account account = accountRepository
+                .findByAccountNumber("DE-ALICE-001")
+                .orElseThrow();
+
+        Long accountId = account.getId();
+
+        CountDownLatch ready = new CountDownLatch(2);
+        CountDownLatch start = new CountDownLatch(1);
+
+        ExecutorService executor = Executors.newFixedThreadPool(2);
+
+        try {
+
+            Future<HttpResponse<String>> firstRequest =
+                    executor.submit(() -> {
+
+                        ready.countDown();
+                        start.await();
+
+                        return sendWithdrawRequest(
+                                accountId,
+                                "700.00",
+                                aliceToken
+                        );
+                    });
+
+            Future<HttpResponse<String>> secondRequest =
+                    executor.submit(() -> {
+
+                        ready.countDown();
+                        start.await();
+
+                        return sendWithdrawRequest(
+                                accountId,
+                                "700.00",
+                                aliceToken
+                        );
+                    });
+
+            // Wait until both requests are ready
+            ready.await();
+
+            // Release both requests simultaneously
+            start.countDown();
+
+            HttpResponse<String> firstResponse = firstRequest.get();
+            HttpResponse<String> secondResponse = secondRequest.get();
+
+            int successfulRequests = 0;
+            int conflictRequests = 0;
+
+            if (firstResponse.statusCode() == 200) {
+                successfulRequests++;
+            } else if (firstResponse.statusCode() == 409) {
+                conflictRequests++;
+            }
+
+            if (secondResponse.statusCode() == 200) {
+                successfulRequests++;
+            } else if (secondResponse.statusCode() == 409) {
+                conflictRequests++;
+            }
+
+            assertEquals(1, successfulRequests);
+            assertEquals(1, conflictRequests);
+
+            Account updatedAccount = accountRepository
+                    .findById(accountId)
+                    .orElseThrow();
+
+            assertEquals(
+                    0,
+                    new BigDecimal("300.00")
+                            .compareTo(updatedAccount.getBalance())
+            );
+
+            assertTrue(
+                    updatedAccount.getBalance()
+                            .compareTo(BigDecimal.ZERO) >= 0
+            );
+
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    // ==========================================
+    // HTTP GET HELPER
     // ==========================================
 
     private HttpResponse<String> sendGetRequest(String token)
@@ -184,8 +272,40 @@ class AccountSecurityIntegrationTest {
             );
         }
 
-        return HttpClient.newHttpClient().send(
+        return httpClient.send(
                 requestBuilder.build(),
+                HttpResponse.BodyHandlers.ofString()
+        );
+    }
+
+    // ==========================================
+    // HTTP WITHDRAW HELPER
+    // ==========================================
+
+    private HttpResponse<String> sendWithdrawRequest(
+            Long accountId,
+            String amount,
+            String token
+    ) throws Exception {
+
+        String requestBody = """
+                {
+                    "accountId": %d,
+                    "amount": %s
+                }
+                """.formatted(accountId, amount);
+
+        HttpRequest request = HttpRequest.newBuilder()
+                .uri(URI.create(
+                        "http://localhost:" + port + "/accounts/withdraw"
+                ))
+                .header("Content-Type", "application/json")
+                .header("Authorization", "Bearer " + token)
+                .POST(HttpRequest.BodyPublishers.ofString(requestBody))
+                .build();
+
+        return httpClient.send(
+                request,
                 HttpResponse.BodyHandlers.ofString()
         );
     }

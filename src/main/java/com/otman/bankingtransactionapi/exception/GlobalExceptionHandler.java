@@ -1,6 +1,9 @@
 
 package com.otman.bankingtransactionapi.exception;
 
+import jakarta.persistence.OptimisticLockException;
+
+import org.springframework.dao.OptimisticLockingFailureException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.BadCredentialsException;
@@ -66,6 +69,20 @@ public class GlobalExceptionHandler {
 
         return ResponseEntity.status(HttpStatus.BAD_REQUEST)
                 .body(Map.of("error", errors));
+    }
+
+    @ExceptionHandler({
+            OptimisticLockingFailureException.class,
+            OptimisticLockException.class
+    })
+    public ResponseEntity<Map<String, String>> handleOptimisticLocking(
+            RuntimeException exception) {
+
+        return ResponseEntity.status(HttpStatus.CONFLICT)
+                .body(Map.of(
+                        "error",
+                        "The account was modified by another transaction. Please retry."
+                ));
     }
 
     @ExceptionHandler(Exception.class)
